@@ -24,7 +24,10 @@ host across a river ford, a ruined road and the Ash Captain's last stand.
   undo a move before acting.
 - **Forecast before you strike** — click an enemy in range to see damage, hit
   chance, crit and their counter, with every modifier named: pinewood cover,
-  ruins, high ground, flanking, guard. A miss always tells you why.
+  ruins, high ground, flanking, guard — plus HP-after bars for both sides of
+  the trade. A miss always tells you why. Foes you can strike this activation
+  (now or after moving) wear a red ⚔ badge; hovering a blue tile draws your
+  gold route before you commit.
 - **Positioning pays** — flanking (+15% hit, +1 damage), high ground
   (+2 damage, +10% hit), cover, and the rider's 3-tile charge all change the
   plan. Archers cannot shoot adjacent tiles; press **D** to see every tile the
@@ -34,6 +37,9 @@ host across a river ford, a ruined road and the Ash Captain's last stand.
   tar shots, withering hexes and the Captain's rally.
 - **The beacon** — end a turn on the banner beacon to claim it: the company
   mends and renown grows. Survivors carry their wounds into the next chapter.
+- **Brace** — end a turn without striking and the unit Braces for +3 DEF
+  guard until its next activation. Holding the ford is a plan, not a pass —
+  and the ash host braces too. Each chapter ends with an S–C grade.
 - **Keys** — arrows + Enter, **A** attack, **S** special, **Space** end turn,
   **D** danger tiles, **U** undo, **M** mute, **H** help, **Esc** cancel.
   Three difficulties: Story, Banner, Ash.

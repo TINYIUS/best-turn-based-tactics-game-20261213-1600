@@ -85,7 +85,11 @@ function drawTopBar(ctx, g, ui, buttons) {
       ctx.strokeStyle = '#ffd94d'; ctx.lineWidth = 3;
       roundRect(ctx, x + 3, 36, chipW - 6, 42, 8); ctx.stroke();
     }
-    drawUnitFigure(ctx, u.cls, u.side, x + chipW / 2, 62, 0.62, g.time + u.id);
+    drawUnitFigure(ctx, u.cls, u.side, x + chipW / 2, 60, 0.62, g.time + u.id);
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    roundRect(ctx, x + 8, 72, chipW - 16, 4, 2); ctx.fill();
+    ctx.fillStyle = u.side === 'player' ? '#3fd68f' : '#ff6b4a';
+    roundRect(ctx, x + 8, 72, (chipW - 16) * Math.max(0, u.hp / u.maxHp), 4, 2); ctx.fill();
     ctx.restore();
     text(ctx, String(u.speed), x + chipW - 9, 44, 10, '#fff', 800, 'center');
   });
@@ -122,7 +126,8 @@ function drawUnitCard(ctx, g, unit, y) {
   ctx.fillStyle = 'rgba(0,0,0,0.5)';
   roundRect(ctx, bx, y + 60, bw, 16, 5); ctx.fill();
   const frac = Math.max(0, unit.hp / unit.maxHp);
-  ctx.fillStyle = frac > 0.5 ? '#58c96b' : frac > 0.25 ? GOLD : '#e5484d';
+  ctx.fillStyle = unit.side === 'enemy' ? (frac > 0.25 ? '#ff6b4a' : '#ff3b30')
+    : frac > 0.5 ? '#3fd68f' : frac > 0.25 ? GOLD : '#e5484d';
   if (frac > 0) { roundRect(ctx, bx, y + 60, bw * frac, 16, 5); ctx.fill(); }
   text(ctx, `HP ${unit.hp} / ${unit.maxHp}`, bx + bw / 2, y + 68, 12, '#ffffff', 800, 'center');
   const status = [
@@ -145,21 +150,39 @@ function drawUnitCard(ctx, g, unit, y) {
 
 function drawForecast(ctx, g, ui, y) {
   const f = g.forecast;
-  panel(ctx, PANEL_X, y, PANEL_W, 120, 'rgba(52,26,30,0.96)');
+  panel(ctx, PANEL_X, y, PANEL_W, 142, 'rgba(52,26,30,0.96)');
   const a = f.attacker, d = f.defender;
   text(ctx, ui.forecastKind === 'special' ? `★ ${CLASSES[a.cls].special}` : '⚔ ATTACK FORECAST',
     PANEL_X + 14, y + 18, 13, '#ff9d8a', 900);
-  text(ctx, `${a.name}  →  ${d.name}`, PANEL_X + 14, y + 42, 18, '#ffffff', 900);
+  text(ctx, `${a.name}  →  ${d.name}`, PANEL_X + 14, y + 40, 18, '#ffffff', 900);
   const kill = f.lethal ? '  ·  LETHAL' : '';
   text(ctx, `${f.dmg} damage · ${f.hit}% hit · ${f.crit}% crit${kill}`,
-    PANEL_X + 14, y + 66, 16.5, f.lethal ? '#ff6b5e' : GOLD, 800);
+    PANEL_X + 14, y + 62, 16.5, f.lethal ? '#ff6b5e' : GOLD, 800);
   text(ctx, f.counter
     ? `Counter: ${f.counter.dmg} damage · ${f.counter.hit}% hit`
     : 'No counter — out of their reach',
-  PANEL_X + 14, y + 88, 13.5, DIM, 700);
+  PANEL_X + 14, y + 82, 13.5, DIM, 700);
   text(ctx, f.notes.length ? f.notes.join(' · ') : 'Clean shot, no modifiers',
-    PANEL_X + 14, y + 109, 12, '#c8b8a8', 600);
-  return y + 120;
+    PANEL_X + 14, y + 100, 12, '#c8b8a8', 600);
+  // HP-after bars: the cost of the trade, readable without arithmetic.
+  const hpBar = (unit, after, bx, label) => {
+    const bw = 178;
+    text(ctx, label, bx, y + 116, 11, DIM, 800);
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    roundRect(ctx, bx, y + 123, bw, 11, 4); ctx.fill();
+    const keep = Math.max(0, after) / unit.maxHp;
+    const lost = Math.max(0, unit.hp - Math.max(0, after)) / unit.maxHp;
+    ctx.fillStyle = unit.side === 'player' ? '#3fd68f' : '#ff6b4a';
+    if (keep > 0) { roundRect(ctx, bx, y + 123, bw * keep, 11, 4); ctx.fill(); }
+    ctx.fillStyle = 'rgba(255,217,77,0.85)';
+    if (lost > 0) ctx.fillRect(bx + bw * keep, y + 124, bw * lost, 9);
+    text(ctx, after <= 0 ? 'FALLS' : `${unit.hp} → ${after}`, bx + bw, y + 116, 11,
+      after <= 0 ? '#ff6b5e' : '#ffffff', 900, 'right');
+  };
+  hpBar(d, d.hp - f.dmg, PANEL_X + 14, d.name);
+  if (f.counter) hpBar(a, a.hp - f.counter.dmg, PANEL_X + 216, `${a.name} (counter)`);
+  else text(ctx, 'No counter — safe strike', PANEL_X + 216, y + 126, 12, '#7ee08a', 800);
+  return y + 142;
 }
 
 function drawHintBox(ctx, g, ui, y) {
@@ -185,9 +208,20 @@ function drawHintBox(ctx, g, ui, y) {
   } else if (active) {
     const t = terrainAt(g, active.x, active.y);
     title = `${active.name} to act — ${t.name}`;
-    body = active.acted
-      ? 'Action spent. You may still move with what is left, then End Turn (Space).'
-      : 'Blue tiles are reachable. Move first for position — flanking and high ground pay — then attack, or strike now.';
+    if (g.chapter === 0 && g.round === 1 && !active.acted) {
+      // First-round coaching: three beats, in the order a new player needs.
+      title = `① Move  ② Strike  ③ End turn — ${active.name}`;
+      body = 'Click a blue tile to move (gold line = your route). Foes with a red ⚔ badge can be struck — '
+        + 'click one for the forecast before you commit. No good strike? End turn to Brace (+3 DEF guard).';
+    } else {
+      body = active.acted
+        ? 'Action spent. You may still move with what is left, then End Turn (Space).'
+        : 'Blue tiles are reachable; red ⚔ badges mark foes you can strike. Move for position — flanking and high ground pay — or end turn to Brace (+3 DEF).';
+    }
+    if (ui.hover && (ui.hover.x !== active.x || ui.hover.y !== active.y)) {
+      const ht = terrainAt(g, ui.hover.x, ui.hover.y);
+      body += `  Hover: ${ht.name} — ${ht.note}${ht.cost > 1 && Number.isFinite(ht.cost) ? `, costs ${ht.cost} move` : ''}.`;
+    }
   }
   text(ctx, title, PANEL_X + 14, y + 20, 15.5, '#ffffff', 900);
   wrap(ctx, body, PANEL_X + 14, y + 44, PANEL_W - 28, 13.5, DIM, 19, 500);
@@ -201,13 +235,22 @@ export function drawHud(ctx, g, ui) {
   const buttons = [];
   drawTopBar(ctx, g, ui, buttons);
 
-  // Objective strip above the panel card.
-  panel(ctx, PANEL_X, 96, PANEL_W, 44, 'rgba(38,32,20,0.95)');
-  text(ctx, '⚑', PANEL_X + 20, 118, 17, GOLD, 900, 'center');
-  wrap(ctx, chapterDef(g).objective, PANEL_X + 38, 109, PANEL_W - 50, 13, '#f0e4c8', 16, 700);
+  // Objective strip: goal, foes remaining as pips, beacon state.
+  panel(ctx, PANEL_X, 96, PANEL_W, 52, 'rgba(38,32,20,0.95)');
+  text(ctx, '⚑', PANEL_X + 20, 114, 17, GOLD, 900, 'center');
+  wrap(ctx, chapterDef(g).objective, PANEL_X + 38, 106, PANEL_W - 50, 13, '#f0e4c8', 16, 700);
+  const foesLeft = aliveSide(g, 'enemy').length;
+  const foesTotal = g.units.filter((u) => u.side === 'enemy').length;
+  text(ctx, 'ASH HOST', PANEL_X + 38, 138, 10, '#ff9d8a', 900);
+  for (let i = 0; i < foesTotal; i++) {
+    ctx.fillStyle = i < foesLeft ? '#ff6b4a' : 'rgba(255,255,255,0.18)';
+    ctx.beginPath(); ctx.arc(PANEL_X + 104 + i * 17, 138, 5.5, 0, Math.PI * 2); ctx.fill();
+  }
+  text(ctx, g.beaconClaimed ? '⚑ Beacon claimed ✦' : '⚑ Beacon: end a turn on it',
+    PANEL_X + PANEL_W - 14, 138, 11.5, g.beaconClaimed ? '#7ee08a' : GOLD, 800, 'right');
 
   const shown = ui.inspected || activeUnit(g);
-  let y = 148;
+  let y = 156;
   if (shown) y = drawUnitCard(ctx, g, shown, y) + 8;
   y = (g.forecast ? drawForecast(ctx, g, ui, y) : drawHintBox(ctx, g, ui, y)) + 8;
 
@@ -226,14 +269,16 @@ export function drawHud(ctx, g, ui) {
         { id: 'attack', label: '⚔ Attack', sub: active ? `${CLASSES[active.cls].weapon} · A` : 'A', active: g.mode === 'attack', disabled: !mine || active.acted },
         { id: 'special', label: active ? `★ ${CLASSES[active.cls].special}` : '★ Special', sub: active && active.cooldown ? `Ready in ${active.cooldown} · S` : 'S', active: g.mode === 'special', disabled: !mine || active.acted || active.cooldown > 0 },
         { id: 'undo', label: '↩ Undo move', sub: 'Back to start tile', disabled: !mine || !ui.canUndo },
-        { id: 'end', label: 'End turn ▸', sub: 'Space', primary: true, disabled: !mine },
+        { id: 'end', label: active && !active.acted ? '⛨ Brace & end' : 'End turn ▸',
+          sub: active && !active.acted ? 'No strike: +3 DEF guard · Space' : 'Space',
+          primary: true, disabled: !mine },
       ];
   defs.forEach((d, i) => {
-    const b = { ...d, x: PANEL_X + (i % 2) * (bw + 8), y: y + Math.floor(i / 2) * 56, w: bw, h: 50 };
+    const b = { ...d, x: PANEL_X + (i % 2) * (bw + 8), y: y + Math.floor(i / 2) * 54, w: bw, h: 48 };
     buttons.push(b);
     drawButton(ctx, b, ui.hoverButton === b.id);
   });
-  y += 116;
+  y += 112;
 
   // Battle log.
   panel(ctx, PANEL_X, y, PANEL_W, 720 - y - 14);
@@ -245,7 +290,7 @@ export function drawHud(ctx, g, ui) {
     while (shown.length > 4 && ctx.measureText(shown).width > PANEL_W - 28) {
       shown = shown.slice(0, -2).trimEnd() + '…';
     }
-    text(ctx, shown, PANEL_X + 14, y + 40 + i * 21, 12.5,
+    text(ctx, shown, PANEL_X + 14, y + 38 + i * 20, 12.5,
       i === lines.length - 1 ? INK : DIM, 550);
   });
 
@@ -294,29 +339,49 @@ export function drawTitle(ctx, g, ui) {
   ctx.beginPath(); ctx.arc(682, 136 + wave * 0.5, 9, 0, Math.PI * 2); ctx.fill();
   text(ctx, 'ASHEN BANNER', 640, 238, 58, '#ffffff', 900, 'center');
   text(ctx, 'Five souls. Three fields. One banner that must not fall.', 640, 276, 17, '#e8dcc3', 700, 'center');
-  wrap(ctx, 'A turn-based tactics tale: units act in speed order, terrain and flanking decide every strike, '
-    + 'and the forecast always tells you the odds — and why. Lead Ser Branna\'s company through the ford, '
-    + 'the ruins, and Captain Corvath himself.',
-  370, 306, 540, 14.5, DIM, 21, 500);
+  wrap(ctx, 'Units act in speed order. Terrain, flanking and high ground decide every strike — '
+    + 'and the forecast always tells you the odds, and why, before you commit.',
+  370, 300, 540, 14.5, DIM, 21, 500);
+  // Feature chips: the whole game in one glance.
+  const chips = ['⚔ Forecast every strike', '⚑ Claim the beacon', '★ 5 specials', '3 chapters · wounds carry on'];
+  let chipX = 640 - 262;
+  chips.forEach((label, i) => {
+    const w = [168, 140, 92, 196][i];
+    if (i === 3) { chipX = 640 - 150; }
+    const cy = i < 3 ? 338 : 366;
+    if (i === 3) chipX = 640 - w / 2;
+    ctx.fillStyle = 'rgba(242,193,78,0.13)';
+    roundRect(ctx, chipX, cy - 12, w, 24, 12); ctx.fill();
+    ctx.strokeStyle = 'rgba(242,193,78,0.45)'; ctx.lineWidth = 1;
+    roundRect(ctx, chipX, cy - 12, w, 24, 12); ctx.stroke();
+    text(ctx, label, chipX + w / 2, cy, 12, '#f0e4c8', 800, 'center');
+    chipX += w + 10;
+  });
   // Roster parade.
   const roster = ['knight', 'archer', 'mage', 'mender', 'rider'];
+  const rosterNames = ['Branna', 'Wren', 'Odile', 'Fen', 'Kael'];
   roster.forEach((cls, i) => {
     const x = 440 + i * 100;
     ctx.fillStyle = 'rgba(31,138,140,0.25)';
-    roundRect(ctx, x - 38, 392, 76, 76, 12); ctx.fill();
-    drawUnitFigure(ctx, cls, 'player', x, 442, 1.05, g.time + i * 2);
-    text(ctx, CLASSES[cls].title.split(' ').pop(), x, 482, 12, DIM, 700, 'center');
+    roundRect(ctx, x - 42, 392, 84, 84, 12); ctx.fill();
+    ctx.strokeStyle = 'rgba(122,217,212,0.35)'; ctx.lineWidth = 1;
+    roundRect(ctx, x - 42, 392, 84, 84, 12); ctx.stroke();
+    drawUnitFigure(ctx, cls, 'player', x, 438, 1.05, g.time + i * 2);
+    text(ctx, rosterNames[i], x, 466, 12.5, '#ffffff', 900, 'center');
+    text(ctx, `★ ${CLASSES[cls].special}`, x, 490, 10.5, GOLD, 800, 'center');
   });
+  text(ctx, '① Click blue to move   ② Click a ⚔ foe for the forecast   ③ Space to end / Brace',
+    640, 510, 12.5, DIM, 700, 'center');
   // Difficulty picker.
-  text(ctx, 'DIFFICULTY', 640, 516, 11, GOLD, 900, 'center');
+  text(ctx, 'DIFFICULTY', 640, 528, 11, GOLD, 900, 'center');
   Object.entries(DIFFICULTIES).forEach(([keyName, d], i) => {
     const b = {
       id: 'diff:' + keyName, label: d.label, sub: d.note,
-      x: 400 + i * 168, y: 530, w: 156, h: 50, active: g.difficulty === keyName,
+      x: 400 + i * 168, y: 540, w: 156, h: 44, active: g.difficulty === keyName,
     };
     buttons.push(b); drawButton(ctx, b, ui.hoverButton === b.id);
   });
-  const start = { id: 'start', label: '⚑  Raise the banner', x: 490, y: 592, w: 300, h: 34, primary: true, big: true };
+  const start = { id: 'start', label: '⚑  Raise the banner', x: 480, y: 590, w: 320, h: 40, primary: true, big: true };
   // Keep the start button inside the panel: shrink panel usage by drawing at 592.
   buttons.push(start); drawButton(ctx, start, ui.hoverButton === 'start');
   return buttons;
@@ -331,6 +396,7 @@ export function drawHelp(ctx, g, ui) {
     ['Forecast', 'Click an enemy in range to see damage, hit %, crit and their counter before you commit. Every modifier is listed: cover, high ground, flanking, guard.'],
     ['Terrain', 'Pinewood: +1 DEF, 18% harder to hit, costs 2 to enter. High ground: +2 damage and +10% hit. Ruins: +2 DEF. Rivers cannot be crossed. End a turn on the banner beacon to claim it: the company heals and renown grows.'],
     ['Flanking', 'Attack a foe with your ally beside them: +15% hit, +1 damage. Archers cannot shoot adjacent tiles; riders hit harder after a 3-tile charge.'],
+    ['Brace', 'End a turn without striking and the unit Braces: +3 DEF guard until its next activation. Holding the ford is a plan, not a pass. Foes with a red ⚔ badge can be struck this activation.'],
     ['Specials', 'Each class has one (S): Bulwark, Arrow Rain, Ember Nova (burns), Mend, Swift Gallop. Cooldowns tick on that unit\'s own turns.'],
     ['Keys', 'Arrow keys move the cursor, Enter selects/confirms, A attack, S special, Space end turn, D enemy danger tiles, M mute, Esc cancel.'],
     ['Campaign', 'Three chapters. Survivors carry their wounds (a night\'s rest mends 8). Win renown for kills and beacons; lose everyone and the banner falls.'],
@@ -352,6 +418,13 @@ export function drawChapterEnd(ctx, g, ui) {
   text(ctx, last ? '✦ THE VALE IS FREE ✦' : '⚑ CHAPTER WON', 640, 216, 38, '#ffffff', 900, 'center');
   text(ctx, chapterDef(g).title, 640, 256, 17, '#e8dcc3', 700, 'center');
   const s = g.chapterStats || { kills: 0, rounds: g.round, beacon: false };
+  const standing = aliveSide(g, 'player').length;
+  const grade = standing === 5 && g.round <= 7 ? 'S' : standing >= 4 ? 'A' : standing >= 3 ? 'B' : 'C';
+  ctx.fillStyle = 'rgba(242,193,78,0.16)';
+  ctx.beginPath(); ctx.arc(872, 216, 30, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5; ctx.stroke();
+  text(ctx, grade, 872, 210, 30, GOLD, 900, 'center');
+  text(ctx, 'GRADE', 872, 234, 9, GOLD, 900, 'center');
   const lines = [
     `Foes felled this chapter: ${s.kills}`,
     `Rounds fought: ${g.round}`,

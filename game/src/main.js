@@ -77,6 +77,11 @@ function presentStrike(ev) {
   if (ev.died) {
     burst(d.x, d.y, d.side === 'player' ? '#7ad9d4' : '#ff6b5e', 30, 130);
     floaterAt(d.x, d.y, 'FALLEN', '#ffffff', 22);
+    if (d.side === 'enemy') {
+      const c = tileCenter(d.x, d.y);
+      g.floaters.push({ x: c.x, y: c.y - 62, text: `✦ +${d.cls === 'captain' ? 65 : 25} renown`,
+        color: '#ffd94d', size: 17, t: -0.25, life: 1.3 });
+    }
     play('death');
   }
 }
@@ -188,6 +193,16 @@ function claimBeaconIfAble(unit) {
 function endActivation() {
   const unit = activeUnit(g);
   if (!unit) return;
+  // Brace: ending an activation without striking sets a guard (+3 DEF
+  // until the unit's next activation). Holding ground is a real choice —
+  // for the ash host too, so a waiting foe is harder to shift.
+  if (!unit.acted && unit.alive) {
+    unit.guard = Math.max(unit.guard, 2);
+    floaterAt(unit.x, unit.y, '⛨ BRACED', '#9fd0ff', 19);
+    ring(unit.x, unit.y, 'rgba(140,190,255,0.9)', 36);
+    logLine(g, `${unit.name} braces behind their guard (+3 DEF).`);
+    play('guard');
+  }
   claimBeaconIfAble(unit);
   g.forecast = null;
   g.mode = 'move';
@@ -520,7 +535,18 @@ function boardUi() {
     const node = reach.get(key(ui.hover.x, ui.hover.y));
     if (node && node.cost > 0) pathPreview = pathTo(node);
   }
+  // Foes strikable this activation — from here, or after any blue move.
+  let strikeTargets = null;
+  if (mine && !unit.acted && g.mode !== 'special') {
+    strikeTargets = new Set();
+    const froms = reach ? [...reach.values()] : [unit];
+    for (const foe of g.units) {
+      if (!foe.alive || foe.side !== 'enemy') continue;
+      if (froms.some((f) => inRange(unit, foe, f))) strikeTargets.add(foe.id);
+    }
+  }
   return {
+    strikeTargets,
     activeId: g.activeId,
     forecastTargetId: g.forecast ? g.forecast.defender.id : null,
     reachable: reach,
@@ -596,6 +622,8 @@ if (shot && SHOT_NAMES.includes(shot)) {
       g.floaters[g.floaters.length - 1].t = 0.08;
     },
     danger: (on) => { ui.dangerOn = on; },
+    burn: (name) => { byName(name).burn = 2; },
+    guard: (name) => { byName(name).guard = 2; },
     fellAllEnemies: () => {
       for (const u of g.units) if (u.side === 'enemy') { u.alive = false; u.hp = 0; }
     },

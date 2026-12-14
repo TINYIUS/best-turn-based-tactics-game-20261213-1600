@@ -27,7 +27,7 @@ export function stageShot(name, api) {
     api.showForecast('Wren', 'Ghor the Wall');
     api.log('Brother Fen claims the banner beacon — the company breathes again.');
     api.log('Ser Branna holds the flank beside Ghor the Wall.');
-    api.hover(8, 3);
+    api.hover(6, 2); // gold route preview beside the forecast
   } else if (name === 'nova') {
     api.beginChapter(0);
     api.place('Ser Branna', 3, 5);
@@ -50,6 +50,7 @@ export function stageShot(name, api) {
     api.floater(7, 4, 'BURN', '#ff8a3d');
     api.floater(6, 5, '-6', '#ffb347');
     api.log('Odile calls an Ember Nova across the ford!');
+    api.burn('Sootfang'); api.burn('Ghor');
     api.log('Sootfang catches fire. The pinewood will not save them now.');
   } else if (name === 'captain') {
     api.beginChapter(2);
@@ -70,6 +71,7 @@ export function stageShot(name, api) {
     api.activate('Ser Branna');
     api.showForecast('Ser Branna', 'Capt. Corvath');
     api.danger(true);
+    api.guard('Ser Branna'); api.burn('Ghor the Wall');
     api.log('Captain Corvath rallies the ash host — cut him down.');
     api.log('Kael\'s charge opened the flank. Now, Branna!');
     api.hover(9, 3);

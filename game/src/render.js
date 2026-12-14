@@ -59,6 +59,32 @@ function drawTile(ctx, g, x, y) {
   if (ch === '.' && v > 0.72) base = '#5c8a4e';
   ctx.fillStyle = base;
   ctx.fillRect(px, py, TILE, TILE);
+  // Painted light: warm dusk from the top-left, shade pooling bottom-right,
+  // so the flat grid reads as a lit field instead of a checkerboard.
+  const lg = ctx.createLinearGradient(px, py, px + TILE, py + TILE);
+  lg.addColorStop(0, 'rgba(255,214,150,0.13)');
+  lg.addColorStop(0.5, 'rgba(255,255,255,0)');
+  lg.addColorStop(1, 'rgba(8,18,10,0.20)');
+  ctx.fillStyle = lg;
+  ctx.fillRect(px, py, TILE, TILE);
+  if (ch === '.' || ch === 'B') {
+    // Grass tufts and worn dirt, placed by hash so tiles never repeat.
+    ctx.strokeStyle = 'rgba(24,58,28,0.55)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    for (let i = 0; i < 9; i++) {
+      const gx = px + 7 + tileHash(x, y, 110 + i) * (TILE - 14);
+      const gy = py + 12 + tileHash(x, y, 130 + i) * (TILE - 18);
+      ctx.beginPath();
+      ctx.moveTo(gx, gy); ctx.lineTo(gx - 2.5, gy - 6);
+      ctx.moveTo(gx + 3, gy); ctx.lineTo(gx + 4.5, gy - 7);
+      ctx.stroke();
+    }
+    if (v > 0.55) {
+      ctx.fillStyle = 'rgba(122,96,58,0.20)';
+      ctx.beginPath();
+      ctx.ellipse(px + 18 + v * 34, py + 46 - v * 16, 15, 6, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   // Painted speckle so no two tiles match.
   for (let i = 0; i < 7; i++) {
     const sx = px + 6 + tileHash(x, y, 10 + i) * (TILE - 12);
@@ -78,6 +104,14 @@ function drawTile(ctx, g, x, y) {
 }
 
 function drawPines(ctx, px, py, x, y) {
+  ctx.fillStyle = 'rgba(6,24,12,0.35)';
+  ctx.beginPath(); ctx.ellipse(px + 36, py + 60, 30, 9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(46,107,56,0.8)';
+  for (let i = 0; i < 6; i++) {
+    ctx.beginPath();
+    ctx.arc(px + 10 + tileHash(x, y, 150 + i) * 52, py + 52 + tileHash(x, y, 170 + i) * 14, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
   const trees = [[18, 52, 42], [48, 58, 52], [34, 38, 34]];
   for (const [ox, oy, h] of trees) {
     const sway = Math.sin(tileHash(x, y, ox) * 6) * 1.5;
@@ -146,9 +180,24 @@ function drawRiver(ctx, g, px, py, x, y) {
   ctx.fillStyle = 'rgba(255,255,255,0.20)';
   ctx.fillRect(px, py, 3, TILE);
   ctx.fillRect(px + TILE - 3, py, 3, TILE);
+  // Sun glints travelling downstream.
+  for (let i = 0; i < 4; i++) {
+    const gy = py + ((tileHash(x, y, 190 + i) * TILE + g.time * 22) % TILE);
+    ctx.fillStyle = 'rgba(255,240,200,0.55)';
+    ctx.beginPath();
+    ctx.ellipse(px + 14 + tileHash(x, y, 210 + i) * 44, gy, 5, 1.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 function drawBeacon(ctx, g, px, py) {
+  // A slow pulse of light so the objective tile is findable at a glance.
+  const pulse = 0.5 + Math.sin(g.time * 2.4) * 0.5;
+  const beam = ctx.createRadialGradient(px + 36, py + 30, 4, px + 36, py + 30, 46);
+  beam.addColorStop(0, `rgba(255,217,110,${0.34 + pulse * 0.16})`);
+  beam.addColorStop(1, 'rgba(255,217,110,0)');
+  ctx.fillStyle = beam;
+  ctx.fillRect(px - 8, py - 14, TILE + 16, TILE + 22);
   ctx.strokeStyle = '#cbbd93'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.ellipse(px + 36, py + 52, 24, 10, 0, 0, Math.PI * 2); ctx.stroke();
   ctx.strokeStyle = 'rgba(242,193,78,0.5)';
@@ -182,19 +231,30 @@ export function drawOverlays(ctx, g, ui) {
     if (fill) { ctx.fillStyle = fill; ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4); }
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2.5; ctx.strokeRect(px + 3, py + 3, TILE - 6, TILE - 6); }
   };
+  if (ui.reachable) {
+    const pulse = 0.5 + Math.sin(g.time * 4) * 0.5;
+    for (const node of ui.reachable.values()) {
+      if (node.cost === 0) continue;
+      tile(node.x, node.y, `rgba(45,150,255,${0.40 + pulse * 0.10})`, 'rgba(160,225,255,0.55)');
+      const c = tileCenter(node.x, node.y);
+      ctx.fillStyle = 'rgba(235,250,255,0.95)';
+      ctx.beginPath(); ctx.arc(c.x, c.y, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(20,90,180,0.8)'; ctx.lineWidth = 1.6; ctx.stroke();
+    }
+  }
   if (ui.danger) {
     for (const k of ui.danger) {
       const [x, y] = k.split(',').map(Number);
-      tile(x, y, 'rgba(220,60,50,0.13)');
-    }
-  }
-  if (ui.reachable) {
-    for (const node of ui.reachable.values()) {
-      if (node.cost === 0) continue;
-      tile(node.x, node.y, 'rgba(55,155,255,0.42)');
-      const c = tileCenter(node.x, node.y);
-      ctx.fillStyle = 'rgba(220,245,255,0.85)';
-      ctx.beginPath(); ctx.arc(c.x, c.y, 4.5, 0, Math.PI * 2); ctx.fill();
+      tile(x, y, 'rgba(220,60,50,0.16)');
+      // Diagonal hatch: danger reads even over green, and in a still shot.
+      const px = BOARD_X + x * TILE, py = BOARD_Y + y * TILE;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(px + 2, py + 2, TILE - 4, TILE - 4); ctx.clip();
+      ctx.strokeStyle = 'rgba(255,80,60,0.24)'; ctx.lineWidth = 3;
+      for (let d = -TILE; d < TILE; d += 18) {
+        ctx.beginPath(); ctx.moveTo(px + d, py + TILE); ctx.lineTo(px + d + TILE, py); ctx.stroke();
+      }
+      ctx.restore();
     }
   }
   if (ui.attackTiles) {
@@ -204,14 +264,27 @@ export function drawOverlays(ctx, g, ui) {
     for (const t of ui.specialTiles) tile(t.x, t.y, 'rgba(190,110,255,0.20)', 'rgba(205,140,255,0.9)');
   }
   if (ui.pathPreview && ui.pathPreview.length > 1) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 3; ctx.setLineDash([2, 7]); ctx.lineCap = 'round';
+    // Thick gold route with an arrowhead: the plan, not just the tiles.
+    const pts = ui.pathPreview.map((p) => tileCenter(p.x, p.y));
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(90,58,8,0.85)'; ctx.lineWidth = 8;
     ctx.beginPath();
-    ui.pathPreview.forEach((p, i) => {
-      const c = tileCenter(p.x, p.y);
-      if (i === 0) ctx.moveTo(c.x, c.y); else ctx.lineTo(c.x, c.y);
-    });
+    pts.forEach((c, i) => (i === 0 ? ctx.moveTo(c.x, c.y) : ctx.lineTo(c.x, c.y)));
+    ctx.stroke();
+    ctx.strokeStyle = '#ffd94d'; ctx.lineWidth = 4.5;
+    ctx.setLineDash([1, 9]);
+    ctx.beginPath();
+    pts.forEach((c, i) => (i === 0 ? ctx.moveTo(c.x, c.y) : ctx.lineTo(c.x, c.y)));
     ctx.stroke(); ctx.setLineDash([]);
+    const last = pts[pts.length - 1], prev = pts[pts.length - 2];
+    const ang = Math.atan2(last.y - prev.y, last.x - prev.x);
+    ctx.fillStyle = '#ffd94d';
+    ctx.beginPath();
+    ctx.moveTo(last.x + Math.cos(ang) * 13, last.y + Math.sin(ang) * 13);
+    ctx.lineTo(last.x + Math.cos(ang + 2.5) * 11, last.y + Math.sin(ang + 2.5) * 11);
+    ctx.lineTo(last.x + Math.cos(ang - 2.5) * 11, last.y + Math.sin(ang - 2.5) * 11);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,58,8,0.9)'; ctx.lineWidth = 1.6; ctx.stroke();
   }
   if (ui.hover) tile(ui.hover.x, ui.hover.y, null, 'rgba(255,255,255,0.95)');
   if (ui.cursor && ui.showCursor) {
@@ -445,8 +518,9 @@ export function drawUnit(ctx, g, unit, ui) {
     ctx.beginPath(); ctx.moveTo(c.x - 7, ay); ctx.lineTo(c.x + 7, ay); ctx.lineTo(c.x, ay + 9); ctx.closePath(); ctx.fill();
   }
   if (ui.forecastTargetId === unit.id) {
-    ctx.strokeStyle = '#ff5040'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(c.x, c.y, 31, 0, Math.PI * 2); ctx.stroke();
+    const pr = 31 + Math.sin(g.time * 6) * 2.5;
+    ctx.strokeStyle = '#ff5040'; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.arc(c.x, c.y, pr, 0, Math.PI * 2); ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(c.x - 38, c.y); ctx.lineTo(c.x - 26, c.y);
     ctx.moveTo(c.x + 26, c.y); ctx.lineTo(c.x + 38, c.y);
@@ -455,8 +529,23 @@ export function drawUnit(ctx, g, unit, ui) {
     ctx.stroke();
   }
 
-  drawUnitFigure(ctx, unit.cls, unit.side, cx, cy, 1, g.time + unit.id);
+  drawUnitFigure(ctx, unit.cls, unit.side, cx, cy - 2, 1.14, g.time + unit.id);
 
+  // Sword badge: this foe can be struck this activation (now or after moving).
+  if (ui.strikeTargets && ui.strikeTargets.has(unit.id) && ui.forecastTargetId !== unit.id) {
+    const bobY = Math.sin(g.time * 5 + unit.id) * 2.5;
+    ctx.fillStyle = '#c62f22';
+    ctx.beginPath(); ctx.arc(c.x + 25, c.y - 34 + bobY, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ffd9d2'; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    const bx2 = c.x + 25, by2 = c.y - 34 + bobY;
+    ctx.beginPath();
+    ctx.moveTo(bx2 - 4.5, by2 - 4.5); ctx.lineTo(bx2 + 4.5, by2 + 4.5);
+    ctx.moveTo(bx2 + 4.5, by2 - 4.5); ctx.lineTo(bx2 - 4.5, by2 + 4.5);
+    ctx.stroke();
+    ctx.fillStyle = '#ffd94d';
+    ctx.beginPath(); ctx.arc(bx2, by2, 1.8, 0, Math.PI * 2); ctx.fill();
+  }
   if (unit.flash > 0) {
     ctx.save();
     ctx.globalAlpha = Math.min(0.75, unit.flash);
@@ -470,8 +559,14 @@ export function drawUnit(ctx, g, unit, ui) {
   ctx.fillStyle = 'rgba(10,12,18,0.82)';
   roundRect(ctx, bx - 1.5, by - 1.5, bw + 3, 12, 4); ctx.fill();
   const frac = Math.max(0, unit.hp / unit.maxHp);
-  ctx.fillStyle = frac > 0.5 ? '#58c96b' : frac > 0.25 ? '#f2c14e' : '#e5484d';
+  // Team-coloured HP: your banner teal-green, the ash host red-orange —
+  // friend and foe separate at thumbnail size, not only by silhouette.
+  ctx.fillStyle = unit.side === 'player'
+    ? (frac > 0.25 ? '#3fd68f' : '#f2c14e')
+    : (frac > 0.25 ? '#ff6b4a' : '#ff3b30');
   if (frac > 0) { roundRect(ctx, bx, by, bw * frac, 9, 3); ctx.fill(); }
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  for (let i = 1; i < 4; i++) ctx.fillRect(bx + (bw * i) / 4, by + 1, 1, 7);
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 9px system-ui, sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -507,6 +602,12 @@ export function drawBoard(ctx, g, ui) {
   const sorted = [...g.units].filter((u) => u.alive).sort((a, b) => a.py - b.py);
   for (const u of sorted) drawUnit(ctx, g, u, ui);
   drawEffects(ctx, g);
+  // Dusk vignette over the field: edges fall away, the fight stays lit.
+  const vg = ctx.createRadialGradient(422, 384, 300, 422, 384, 560);
+  vg.addColorStop(0, 'rgba(20,16,40,0)');
+  vg.addColorStop(1, 'rgba(16,12,34,0.30)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(BOARD_X, BOARD_Y, COLS * TILE, ROWS * TILE);
   ctx.restore();
 }
 
@@ -544,7 +645,8 @@ export function drawEffects(ctx, g) {
     const a = 1 - f.t / f.life;
     ctx.save();
     ctx.globalAlpha = Math.min(1, a * 1.6);
-    ctx.font = `900 ${f.size || 24}px system-ui, sans-serif`;
+    const pop = 1 + Math.max(0, 0.45 - f.t * 2.2);
+    ctx.font = `900 ${Math.round((f.size || 24) * pop)}px system-ui, sans-serif`;
     ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(10,10,16,0.9)';
     ctx.strokeText(f.text, f.x, f.y - f.t * 44);
     ctx.fillStyle = f.color;
